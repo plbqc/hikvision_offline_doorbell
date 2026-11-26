@@ -56,7 +56,7 @@ class HikSnapshot:
         self.uid = -1
         self.inited = False
         d = os.path.abspath(a.sdk_dir)
-        libname = a.sdk_lib or ("libhcnetsdk.dylib" if sys.platform == "darwin"
+        libname = a.sdk_lib or ("libHCNetSDK.dylib" if sys.platform == "darwin"
                                 else "libhcnetsdk.so")
         self.lib = ctypes.CDLL(os.path.join(d, libname))
         L = self.lib
