@@ -1,0 +1,36 @@
+api:
+  listen: ":1984" # localhost
+
+exec:
+  allow_paths:
+    - /opt/local/bin/ffmpeg
+    - ffmpeg
+    - /opt/local/bin/python3
+    - python3
+
+rtsp:
+  listen: ":8554" # localhost
+
+#log:
+#  level: debug
+#  streams: debug
+#  webrtc: trace
+#  exec: debug
+
+webrtc:
+  listen: "<server_go2rtc_ip>:8555" #local ip of the server where go2rtc is running
+  candidates:
+    - <server_go2rtc_ip>:8555
+    - my_external_domain:8555
+    - stun:8555
+
+streams:
+  doorbell_main:
+    - rtsp://admin:<doorbell_password>@<doorbell_ip>:554/Streaming/Channels/101#backchannel=0
+    - ffmpeg:rtsp://admin:<doorbell_password>@<doorbell_ip>:554/Streaming/Channels/101#audio=opus#hardware=videotoolbox
+    - exec:/opt/local/bin/python3 /opt/data/hikvision/hik_talk_bridge.py --host <doorbell_ip> --user admin --password <doorbell_password> --sdk-dir /opt/data/hikvision/lib --ffmpeg /opt/local/bin/ffmpeg --in-codec alaw --max-backlog 1 --log-file /tmp/hik_talk.log#backchannel=1#audio=alaw/8000#killsignal=15#killtimeout=5
+
+  doorbell_sub:
+    - rtsp://admin:<doorbell_password>@<doorbell_ip>:554/Streaming/Channels/102#backchannel=0
+    - ffmpeg:rtsp://admin:<doorbell_password>@<doorbell_ip>:554/Streaming/Channels/102#audio=opus#hardware=videotoolbox
+    - exec:/opt/local/bin/python3 /opt/data/hikvision/hik_talk_bridge.py --host <doorbell_ip> --user admin --password <doorbell_password> --sdk-dir /opt/data/hikvision/lib --ffmpeg /opt/local/bin/ffmpeg --in-codec alaw --max-backlog 1 --log-file /tmp/hik_talk.log#backchannel=1#audio=alaw/8000#killsignal=15#killtimeout=5
