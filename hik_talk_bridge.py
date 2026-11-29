@@ -202,6 +202,14 @@ class DryRunSender:
     def open(self):
         log("dry-run: writing frames to", self.f.name)
 
+
+    # no-ops in dry-run (no real talk channel or login)
+    def login(self):
+        log("dry-run: (no login)")
+
+    def start_talk(self):
+        log("dry-run: talk open")
+
     def send(self, frame):
         self.f.write(frame)
         self.n += 1
