@@ -102,8 +102,12 @@ def reencode(src, dst):
 
 
 def jffs2_build(root, out_res, eraseblock, endian):
+    # -s 0x1000: force 4 KB data nodes to match the stock image (data node 0x1044 = 4096+header).
+    # mkfs.jffs2 otherwise defaults the data-node size to the HOST page size, which is 16 KB on
+    # Apple-Silicon macOS -> 16 KB nodes the device's JFFS2 driver can't read -> boot hangs/reboots.
+    # Pinning -s 0x1000 makes the output identical-geometry regardless of the build host.
     # no -p: mirror the stock image (ends at the last node, final block not padded)
-    run(['mkfs.jffs2', endian, '-e', hex(eraseblock), '-r', root, '-o', out_res])
+    run(['mkfs.jffs2', endian, '-s', '0x1000', '-e', hex(eraseblock), '-r', root, '-o', out_res])
 
 
 def main():
@@ -117,8 +121,11 @@ def main():
     ap.add_argument('--eraseblock', type=lambda x: int(x, 0), default=ERASEBLOCK)
     ap.add_argument('--endian', choices=['little', 'big'], default='little')
     ap.add_argument('--max-size', type=lambda x: int(x, 0), default=0,
-                    help='hard limit for the rebuilt res.bin (bytes). 0 = no hard limit; '
-                         'the tool always warns if the image grows past the stock size.')
+                    help='override the res.bin size ceiling (bytes). 0 = use the inferred res '
+                         'partition size (smallest whole number of erase blocks that holds the '
+                         'stock image). The build ABORTS if the rebuilt res.bin exceeds the ceiling, '
+                         'so it can never overflow the partition and corrupt the next one. Raise this '
+                         'only if you have CONFIRMED your device has a larger res partition.')
     ap.add_argument('--hikfw', default=os.path.join(HERE, 'hikfw.py'))
     ap.add_argument('--keep-tmp', action='store_true')
     args = ap.parse_args()
@@ -157,15 +164,28 @@ def main():
         jffs2_build(root, out_res, args.eraseblock, endian)
         new_size = os.path.getsize(out_res)
         print(f"res.bin: stock {stock_size} -> rebuilt {new_size} bytes")
-        if args.max_size and new_size > args.max_size:
-            raise SystemExit(f"rebuilt res.bin {new_size} exceeds --max-size {args.max_size}; "
-                             f"use a shorter/lower-bitrate clip.")
-        if new_size > stock_size:
-            print(f"  WARNING: grew by {new_size - stock_size} bytes past the stock image. "
-                  f"That is fine only if the res flash partition has room; a shorter clip is safer. "
-                  f"The erase block is 64 KiB but a sound is NOT capped at 64 KiB -- the limit is the "
-                  f"partition size (stock uses ~{stock_size//1024} KiB across "
-                  f"{-(-stock_size//args.eraseblock)} blocks).")
+
+        # Overflow guard. The res flash partition is a whole number of erase blocks and must be
+        # at least big enough to hold the stock image, so the smallest it can possibly be is
+        # ceil(stock/eraseblock) blocks. If the rebuilt image exceeds that, flashing it would spill
+        # past the partition into the adjacent one and corrupt it -> brick. We ABORT rather than
+        # warn. This ceiling is conservative (the real partition may be larger); raise it with
+        # --max-size only if you have CONFIRMED a bigger res partition on your device.
+        part_blocks = -(-stock_size // args.eraseblock)
+        part_limit = part_blocks * args.eraseblock
+        ceiling = args.max_size if args.max_size else part_limit
+        src = (f"--max-size {args.max_size}" if args.max_size
+               else f"inferred res partition = {part_blocks} x {hex(args.eraseblock)} = {part_limit} B")
+        if new_size > ceiling:
+            over = new_size - ceiling
+            raise SystemExit(
+                f"ABORT: rebuilt res.bin is {new_size} B, {over} B over the ceiling ({src}).\n"
+                f"Flashing this would overflow the res partition and corrupt the adjacent partition "
+                f"(brick risk). Use a shorter / lower-bitrate clip (the current one is the thing over "
+                f"budget), or, ONLY if you have confirmed a larger res partition, raise --max-size.")
+        headroom = ceiling - new_size
+        note = "" if new_size <= stock_size else f" (+{new_size - stock_size} B over stock)"
+        print(f"  size OK: {new_size} B <= ceiling {ceiling} B ({src}); headroom {headroom} B{note}")
         shutil.copy(out_res, res)
         run(['python3', args.hikfw, 'repack', up, '-o', args.outfile])
         print(f"wrote {args.outfile} ({os.path.getsize(args.outfile)} bytes)")
