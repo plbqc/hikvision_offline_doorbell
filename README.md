@@ -11,6 +11,8 @@ needed:
 - WebRTC integration
 - scripts and beacon injection from the build_doorbell_firmware.py to send press button
 
+You will have to modify snapshot_visitor.sh script to put your Doorbell password in it.
+
 For now, refers to the header of each py files if you want to test it.
 
 Be sure to use validate_dav.py script to validate your new firmware against the stock firmware to ensure validity
